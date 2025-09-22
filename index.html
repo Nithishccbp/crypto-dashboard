@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crypto Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .skeleton {
+            animation: pulse 1.5s infinite ease-in-out;
+            background-color: #e2e8f0;
+            border-radius: 0.5rem;
+        }
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+            }
+            50% {
+                opacity: 0.5;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen font-sans antialiased text-gray-800">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useCallback, useMemo } = React;
+        const API_KEY = "";
+        const BASE_URL = 'https://api.coingecko.com/api/v3';
+
+        const CoinRow = React.memo(({ coin, onClick }) => (
+          <tr onClick={() => onClick(coin)} className="border-b border-gray-200 hover:bg-gray-100 transition-colors duration-200 cursor-pointer">
+            <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 rounded-l-lg">
+              <div className="flex items-center">
+                <span className="w-6 text-center text-gray-500">{coin.market_cap_rank}</span>
+                <img className="h-6 w-6 mr-3 rounded-full" src={coin.image} alt={coin.name} />
+                <div className="flex flex-col">
+                  <span className="font-semibold">{coin.name}</span>
+                  <span className="text-xs text-gray-500 uppercase">{coin.symbol}</span>
+                </div>
+              </div>
+            </td>
+            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+              ${coin.current_price?.toLocaleString('en-US')}
+            </td>
+            <td className={`px-6 py-4 whitespace-nowrap text-sm ${coin.price_change_percentage_24h > 0 ? 'text-green-500' : 'text-red-500'}`}>
+              <div className="flex items-center">
+                {coin.price_change_percentage_24h > 0 ? '▲' : '▼'}
+                <span className="ml-1">{coin.price_change_percentage_24h?.toFixed(2)}%</span>
+              </div>
+            </td>
+            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700 hidden lg:table-cell">
+              ${coin.market_cap?.toLocaleString('en-US')}
+            </td>
+            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700 hidden md:table-cell rounded-r-lg">
+              ${coin.total_volume?.toLocaleString('en-US')}
+            </td>
+          </tr>
+        ));
+        
+        const HighlightCard = ({ coin, title, price, change }) => (
+            <div className="flex items-center p-4 bg-white rounded-lg shadow-md hover:shadow-lg transition-shadow duration-200">
+                <img className="h-8 w-8 mr-4 rounded-full" src={coin.thumb} alt={coin.name} />
+                <div>
+                    <div className="text-sm font-semibold">{title} ({coin.symbol})</div>
+                    <div className="text-xs text-gray-500">{price}</div>
+                    <div className={`text-xs ${change > 0 ? 'text-green-500' : 'text-red-500'}`}>
+                        {change > 0 ? '▲' : '▼'}
+                        <span className="ml-1">{change?.toFixed(2)}%</span>
+                    </div>
+                </div>
+            </div>
+        );
+
+        const CoinDetailModal = ({ coin, onClose }) => {
+            if (!coin) return null;
+
+            return (
+                <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full flex items-center justify-center z-50" onClick={onClose}>
+                    <div className="relative p-8 bg-white w-96 max-w-lg mx-auto rounded-xl shadow-lg" onClick={e => e.stopPropagation()}>
+                        <button onClick={onClose} className="absolute top-3 right-3 text-gray-400 hover:text-gray-600">&times;</button>
+                        <div className="text-center">
+                            <img src={coin.image} alt={coin.name} className="h-16 w-16 mx-auto mb-4 rounded-full" />
+                            <h2 className="text-2xl font-bold text-gray-900">{coin.name} ({coin.symbol.toUpperCase()})</h2>
+                            <p className="text-sm text-gray-500">Rank: #{coin.market_cap_rank}</p>
+                        </div>
+                        <div className="mt-6 space-y-4">
+                            <div className="flex justify-between">
+                                <span className="text-gray-600 font-medium">Current Price:</span>
+                                <span className="text-gray-900 font-semibold">${coin.current_price?.toLocaleString('en-US')}</span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span className="text-gray-600 font-medium">Market Cap:</span>
+                                <span className="text-gray-900">${coin.market_cap?.toLocaleString('en-US')}</span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span className="text-gray-600 font-medium">Total Volume:</span>
+                                <span className="text-gray-900">${coin.total_volume?.toLocaleString('en-US')}</span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span className="text-gray-600 font-medium">24h Price Change:</span>
+                                <span className={`${coin.price_change_percentage_24h > 0 ? 'text-green-500' : 'text-red-500'}`}>{coin.price_change_percentage_24h?.toFixed(2)}%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const SkeletonRow = () => (
+            <tr className="border-b border-gray-200">
+                <td className="px-6 py-4">
+                    <div className="flex items-center">
+                        <div className="w-6 h-6 mr-3 rounded-full skeleton"></div>
+                        <div className="flex flex-col space-y-2">
+                            <div className="h-4 w-24 skeleton"></div>
+                            <div className="h-3 w-16 skeleton"></div>
+                        </div>
+                    </div>
+                </td>
+                <td className="px-6 py-4"><div className="h-4 w-20 skeleton"></div></td>
+                <td className="px-6 py-4"><div className="h-4 w-12 skeleton"></div></td>
+                <td className="px-6 py-4 hidden lg:table-cell"><div className="h-4 w-28 skeleton"></div></td>
+                <td className="px-6 py-4 hidden md:table-cell"><div className="h-4 w-28 skeleton"></div></td>
+            </tr>
+        );
+        
+        const SkeletonCard = () => (
+            <div className="flex items-center p-4 bg-white rounded-lg shadow-md">
+                <div className="h-8 w-8 mr-4 rounded-full skeleton"></div>
+                <div>
+                    <div className="h-4 w-24 skeleton mb-2"></div>
+                    <div className="h-3 w-16 skeleton"></div>
+                </div>
+            </div>
+        );
+
+        const App = () => {
+          const [coins, setCoins] = useState([]);
+          const [trendingCoins, setTrendingCoins] = useState([]);
+          const [loading, setLoading] = useState(true);
+          const [trendingLoading, setTrendingLoading] = useState(true);
+          const [error, setError] = useState(null);
+          const [trendingError, setTrendingError] = useState(null);
+          const [searchTerm, setSearchTerm] = useState('');
+          const [sortConfig, setSortConfig] = useState({ key: 'market_cap_rank', direction: 'ascending' });
+          const [selectedCoin, setSelectedCoin] = useState(null);
+
+          const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
+
+          useEffect(() => {
+            const timerId = setTimeout(() => {
+              setDebouncedSearchTerm(searchTerm);
+            }, 300);
+
+            return () => {
+              clearTimeout(timerId);
+            };
+          }, [searchTerm]);
+
+          // Fetch all coins data
+          const fetchCoins = useCallback(async () => {
+            setLoading(true);
+            setError(null);
+            try {
+              const response = await fetch(`${BASE_URL}/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=100&page=1&sparkline=false&price_change_percentage=24h`, {
+                headers: API_KEY ? { 'X-CoinGecko-API-Key': API_KEY } : {}
+              });
+              if (!response.ok) {
+                throw new Error(`Error: ${response.status} ${response.statusText}`);
+              }
+              const data = await response.json();
+              setCoins(data);
+            } catch (err) {
+              console.error("Failed to fetch data:", err);
+              setError("Failed to fetch cryptocurrency data. Please try again later.");
+            } finally {
+              setLoading(false);
+            }
+          }, []);
+
+          // Fetch trending coins data
+          const fetchTrendingCoins = useCallback(async () => {
+            setTrendingLoading(true);
+            setTrendingError(null);
+            try {
+              const response = await fetch(`${BASE_URL}/search/trending`, {
+                headers: API_KEY ? { 'X-CoinGecko-API-Key': API_KEY } : {}
+              });
+              if (!response.ok) {
+                throw new Error(`Error: ${response.status} ${response.statusText}`);
+              }
+              const data = await response.json();
+              setTrendingCoins(data.coins);
+            } catch (err) {
+              console.error("Failed to fetch trending data:", err);
+              setTrendingError("Failed to fetch trending coins.");
+            } finally {
+              setTrendingLoading(false);
+            }
+          }, []);
+
+          useEffect(() => {
+            fetchCoins();
+            fetchTrendingCoins();
+          }, [fetchCoins, fetchTrendingCoins]);
+
+          const handleSort = (key) => {
+            let direction = 'ascending';
+            if (sortConfig.key === key && sortConfig.direction === 'ascending') {
+              direction = 'descending';
+            }
+            setSortConfig({ key, direction });
+          };
+
+          const getSortIndicator = (key) => {
+            if (sortConfig.key === key) {
+              return sortConfig.direction === 'ascending' ? '▲' : '▼';
+            }
+            return '';
+          };
+          
+          const sortedAndFilteredCoins = useMemo(() => {
+            const lowerCaseSearch = debouncedSearchTerm.toLowerCase();
+            const filtered = coins.filter(coin =>
+              coin.name.toLowerCase().includes(lowerCaseSearch) ||
+              coin.symbol.toLowerCase().includes(lowerCaseSearch)
+            );
+
+            // Client-side sorting
+            return [...filtered].sort((a, b) => {
+                let aVal = a[sortConfig.key];
+                let bVal = b[sortConfig.key];
+                
+                if (aVal === null || aVal === undefined) aVal = 0;
+                if (bVal === null || bVal === undefined) bVal = 0;
+
+                if (sortConfig.direction === 'ascending') {
+                    if (typeof aVal === 'string' && typeof bVal === 'string') {
+                        return aVal.localeCompare(bVal);
+                    }
+                    return aVal - bVal;
+                } else {
+                    if (typeof aVal === 'string' && typeof bVal === 'string') {
+                        return bVal.localeCompare(aVal);
+                    }
+                    return bVal - aVal;
+                }
+            });
+          }, [coins, debouncedSearchTerm, sortConfig]);
+
+          const topGainers = useMemo(() => {
+              return [...coins].sort((a, b) => b.price_change_percentage_24h - a.price_change_percentage_24h).slice(0, 3);
+          }, [coins]);
+
+          const topLosers = useMemo(() => {
+              return [...coins].sort((a, b) => a.price_change_percentage_24h - b.price_change_percentage_24h).slice(0, 3);
+          }, [coins]);
+
+
+          return (
+            <div className="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+              <h1 className="text-3xl font-bold text-center text-gray-900 mb-6">
+                Cryptocurrency Dashboard
+              </h1>
+              
+              <div className="mb-8">
+                <h2 className="text-xl font-semibold text-gray-900 mb-4">Highlights</h2>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div>
+                        <h3 className="text-lg font-medium text-gray-700 mb-2">Trending Coins</h3>
+                        {trendingLoading ? (
+                            <SkeletonCard />
+                        ) : trendingError ? (
+                            <div className="text-red-500 text-sm">{trendingError}</div>
+                        ) : (
+                            trendingCoins.slice(0, 3).map(trendingCoin => (
+                                <HighlightCard key={trendingCoin.item.id} coin={trendingCoin.item} title={trendingCoin.item.name} price={`$${trendingCoin.item.price_btc.toFixed(8)} BTC`} change={trendingCoin.item.data.price_change_percentage_24h.btc} />
+                            ))
+                        )}
+                    </div>
+                    <div>
+                        <h3 className="text-lg font-medium text-gray-700 mb-2">Top Gainers (24h)</h3>
+                        {loading ? (
+                             <SkeletonCard />
+                        ) : topGainers.length === 0 ? (
+                            <div className="text-gray-500 text-sm">No data available.</div>
+                        ) : (
+                            topGainers.map(coin => (
+                                <HighlightCard key={coin.id} coin={coin} title={coin.name} price={`$${coin.current_price?.toLocaleString('en-US')}`} change={coin.price_change_percentage_24h} />
+                            ))
+                        )}
+                    </div>
+                    <div>
+                        <h3 className="text-lg font-medium text-gray-700 mb-2">Top Losers (24h)</h3>
+                        {loading ? (
+                             <SkeletonCard />
+                        ) : topLosers.length === 0 ? (
+                            <div className="text-gray-500 text-sm">No data available.</div>
+                        ) : (
+                            topLosers.map(coin => (
+                                <HighlightCard key={coin.id} coin={coin} title={coin.name} price={`$${coin.current_price?.toLocaleString('en-US')}`} change={coin.price_change_percentage_24h} />
+                            ))
+                        )}
+                    </div>
+                </div>
+              </div>
+
+              <div className="mb-6 flex flex-col sm:flex-row items-center justify-between space-y-4 sm:space-y-0">
+                <div className="w-full sm:w-auto">
+                  <input
+                    type="text"
+                    placeholder="Search for a coin..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="w-full sm:w-64 px-4 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-shadow duration-200"
+                  />
+                </div>
+                <button
+                  onClick={fetchCoins}
+                  className="w-full sm:w-auto px-6 py-2 rounded-lg bg-indigo-600 text-white font-semibold shadow-md hover:bg-indigo-700 transition-colors duration-200"
+                >
+                  Refresh All Coins
+                </button>
+              </div>
+
+              <div className="bg-white rounded-xl shadow-lg overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="min-w-full divide-y divide-gray-200">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        <th
+                          scope="col"
+                          className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer"
+                          onClick={() => handleSort('market_cap_rank')}
+                        >
+                          Rank {getSortIndicator('market_cap_rank')}
+                        </th>
+                        <th
+                          scope="col"
+                          className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                        >
+                          Name
+                        </th>
+                        <th
+                          scope="col"
+                          className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer"
+                          onClick={() => handleSort('current_price')}
+                        >
+                          Price {getSortIndicator('current_price')}
+                        </th>
+                        <th
+                          scope="col"
+                          className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer"
+                          onClick={() => handleSort('price_change_percentage_24h')}
+                        >
+                          24h % {getSortIndicator('price_change_percentage_24h')}
+                        </th>
+                        <th
+                          scope="col"
+                          className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hidden lg:table-cell"
+                          onClick={() => handleSort('market_cap')}
+                        >
+                          Market Cap {getSortIndicator('market_cap')}
+                        </th>
+                        <th
+                          scope="col"
+                          className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hidden md:table-cell"
+                          onClick={() => handleSort('total_volume')}
+                        >
+                          Volume {getSortIndicator('total_volume')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="bg-white divide-y divide-gray-200">
+                      {loading && Array.from({ length: 5 }).map((_, i) => <SkeletonRow key={i} />)}
+                      {error && (
+                        <tr>
+                          <td colSpan="6" className="py-20 text-center text-red-500">
+                            {error}
+                          </td>
+                        </tr>
+                      )}
+                      {!loading && !error && sortedAndFilteredCoins.length === 0 && (
+                        <tr>
+                          <td colSpan="6" className="py-20 text-center text-gray-500">
+                            No coins found.
+                          </td>
+                        </tr>
+                      )}
+                      {!loading && !error && sortedAndFilteredCoins.length > 0 && sortedAndFilteredCoins.map(coin => (
+                        <CoinRow key={coin.id} coin={coin} onClick={setSelectedCoin} />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <CoinDetailModal coin={selectedCoin} onClose={() => setSelectedCoin(null)} />
+            </div>
+          );
+        };
+
+        window.onload = function() {
+          const rootElement = document.getElementById('root');
+          if (rootElement) {
+            ReactDOM.createRoot(rootElement).render(<App />);
+          }
+        };
+    </script>
+</body>
+</html>
